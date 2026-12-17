@@ -281,6 +281,129 @@ test('stringify with replacer Array containing duplicates', () => {
   expect(stringify(json, replacer)).toBe('{"b":2,"a":1}')
 })
 
+test.each(['append', 'remove'])(
+  'snapshot the replacer Array before getters %s entries',
+  (change) => {
+    function run(stringifier: (value: unknown, replacer: string[]) => string | undefined) {
+      const replacer = ['child', 'first']
+      const json = {
+        get child() {
+          if (change === 'append') {
+            replacer.push('later')
+          } else {
+            replacer.splice(1, 1)
+          }
+          return { first: 'selected', later: 'extra' }
+        }
+      }
+
+      return stringifier(json, replacer)
+    }
+
+    expect(run(stringify)).toBe(run(JSON.stringify))
+    expect(run(stringify)).toBe('{"child":{"first":"selected"}}')
+  }
+)
+
+test('snapshot the replacer Array before toJSON changes it', () => {
+  function run(stringifier: (value: unknown, replacer: string[]) => string | undefined) {
+    const replacer = ['first']
+    const json = {
+      toJSON() {
+        replacer.push('later')
+        return { first: 'selected', later: 'extra' }
+      }
+    }
+
+    return stringifier(json, replacer)
+  }
+
+  expect(run(stringify)).toBe(run(JSON.stringify))
+  expect(run(stringify)).toBe('{"first":"selected"}')
+})
+
+test('read replacer Array entries once for the whole document', () => {
+  function run(stringifier: (value: unknown, replacer: string[]) => string | undefined) {
+    let reads = 0
+    const replacer = ['first']
+    Object.defineProperty(replacer, '0', {
+      get() {
+        reads++
+        return reads === 1 ? 'first' : 'later'
+      }
+    })
+    const json = [
+      { first: 'first', later: 'extra' },
+      { first: 'second', later: 'extra' }
+    ]
+
+    return { text: stringifier(json, replacer), reads }
+  }
+
+  expect(run(stringify)).toEqual(run(JSON.stringify))
+  expect(run(stringify)).toEqual({ text: '[{"first":"first"},{"first":"second"}]', reads: 1 })
+})
+
+test.each([null, true, 'value', 42, []])('read a replacer Array even for %j', (json) => {
+  function run(stringifier: (value: unknown, replacer: string[]) => string | undefined) {
+    let reads = 0
+    const replacer = ['first']
+    Object.defineProperty(replacer, '0', {
+      get() {
+        reads++
+        return 'first'
+      }
+    })
+
+    return { text: stringifier(json, replacer), reads }
+  }
+
+  expect(run(stringify)).toEqual(run(JSON.stringify))
+})
+
+test('read a proxied replacer Array length and indices once', () => {
+  function run(stringifier: (value: unknown, replacer: string[]) => string | undefined) {
+    const reads: string[] = []
+    const replacer = new Proxy(['child', 'first'], {
+      get(target, key, receiver) {
+        if (key === 'length' || key === '0' || key === '1') {
+          reads.push(key)
+        }
+        return Reflect.get(target, key, receiver)
+      }
+    })
+    const json = { child: [{ first: 1 }, { first: 2 }] }
+
+    return { text: stringifier(json, replacer), reads }
+  }
+
+  expect(run(stringify)).toEqual(run(JSON.stringify))
+  expect(run(stringify)).toEqual({
+    text: '{"child":[{"first":1},{"first":2}]}',
+    reads: ['length', '0', '1']
+  })
+})
+
+test('keep function replacer traversal unchanged', () => {
+  function run(
+    stringifier: (
+      value: unknown,
+      replacer: (key: string, value: unknown) => unknown
+    ) => string | undefined
+  ) {
+    const keys: string[] = []
+    const json = { child: [{ first: 1, later: 2 }] }
+    const text = stringifier(json, (key, value) => {
+      keys.push(key)
+      return key === 'later' ? undefined : value
+    })
+
+    return { text, keys }
+  }
+
+  expect(run(stringify)).toEqual(run(JSON.stringify))
+})
+
 test('stringify with numeric space', () => {
   const json: unknown = { a: 1, b: [1, 2, null, undefined, { c: 3 }], d: null }
 

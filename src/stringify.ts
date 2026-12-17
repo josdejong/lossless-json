@@ -44,6 +44,9 @@ export function stringify(
 ): string | undefined {
   const resolvedSpace = resolveSpace(space)
 
+  // Resolve the property whitelist once, before getters or toJSON can change it.
+  const propertyList = Array.isArray(replacer) ? [...new Set(replacer.map(String))] : undefined
+
   const replacedValue =
     typeof replacer === 'function' ? replacer.call({ '': value }, '', value) : value
 
@@ -161,11 +164,7 @@ export function stringify(
       return stringifyValue(object.toJSON(), indent)
     }
 
-    // A replacer array is a property whitelist: duplicates must not produce
-    // duplicate keys in the output.
-    const keys: string[] = Array.isArray(replacer)
-      ? [...new Set(replacer.map(String))]
-      : Object.keys(object)
+    const keys = propertyList ?? Object.keys(object)
 
     if (keys.length === 0) {
       return '{}'
