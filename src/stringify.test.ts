@@ -339,6 +339,31 @@ test('stringify an empty object', () => {
   expect(stringify({}, null, '    ')).toEqual('{}')
 })
 
+test.each([
+  ['undefined value', { a: undefined }, null],
+  ['function and symbol values', { a: () => {}, b: Symbol('x') }, null],
+  ['toJSON returning undefined', { a: { toJSON: () => undefined } }, null],
+  [
+    'replacer function omitting all keys',
+    { a: 1 },
+    (key: string, value: unknown) => (key === '' ? value : undefined)
+  ],
+  ['replacer array matching no keys', { a: 1 }, ['missing']]
+])('stringify an object whose properties are all omitted with space (%s)', (_label, json, rep) => {
+  expect(stringify(json, rep, 2)).toBe('{}')
+  expect(stringify(json, rep, 2)).toBe(JSON.stringify(json, rep as never, 2))
+  expect(stringify(json, rep, '\t')).toBe('{}')
+  expect(stringify(json, rep, '\t')).toBe(JSON.stringify(json, rep as never, '\t'))
+})
+
+test('stringify a nested object whose properties are all omitted with space', () => {
+  const json = { x: { a: undefined } }
+  expect(stringify(json, null, 2)).toBe('{\n  "x": {}\n}')
+  expect(stringify(json, null, 2)).toBe(JSON.stringify(json, null, 2))
+  expect(stringify(json, null, '\t')).toBe('{\n\t"x": {}\n}')
+  expect(stringify(json, null, '\t')).toBe(JSON.stringify(json, null, '\t'))
+})
+
 test('stringify should omit object properties whose toJSON returns undefined', () => {
   const json = { a: 1, b: { toJSON: () => undefined }, c: 2 }
   expect(stringify(json)).toBe('{"a":1,"c":2}')

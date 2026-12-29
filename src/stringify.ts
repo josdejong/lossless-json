@@ -200,6 +200,10 @@ export function stringify(
       }
     }
 
+    if (first) {
+      return '{}'
+    }
+
     str += resolvedSpace ? `\n${indent}}` : '}'
     return str
   }
